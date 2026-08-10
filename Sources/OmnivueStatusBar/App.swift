@@ -13,7 +13,7 @@ struct OmnivueStatusBarApp: App {
         } label: {
             StatusBarLabel(state: appState)
         }
-        .menuBarExtraStyle(.menu)
+        .menuBarExtraStyle(.window)
     }
 }
 

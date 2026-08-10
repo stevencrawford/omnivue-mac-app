@@ -20,6 +20,8 @@ final class AppState: ObservableObject {
     @Published var notifications: [NotificationItem] = []
     @Published var notificationSettings: NotificationSettings = NotificationSettings()
     @Published var errorMessage: String?
+    @Published var searchQuery = ""
+    @Published var searchResults: [SearchResult] = []
 
     let settings: SettingsStore
     let api: APIClient
@@ -28,6 +30,7 @@ final class AppState: ObservableObject {
     private var pollTask: Task<Void, Never>?
     private var sseTask: Task<Void, Never>?
     private var serverProcess: Process?
+    private var searchTask: Task<Void, Never>?
     private var notificationSettingsLoaded = false
 
     init(settings: SettingsStore = .shared, api: APIClient? = nil, notificationService: NotificationService? = nil) {
@@ -39,18 +42,80 @@ final class AppState: ObservableObject {
         Task { [weak self] in self?.syncLaunchAtLogin() }
     }
 
-    var activeSessions: [Session] {
-        sessions.filter(\.isActive)
+    var recentSessions: [Session] {
+        recentSessionsCache
     }
 
-    var recentSessions: [Session] {
-        Array(sessions
-            .sorted { ($0.updatedDate ?? .distantPast) > ($1.updatedDate ?? .distantPast) }
-            .prefix(settings.recentCount))
-    }
+    private var recentSessionsCache: [Session] = []
 
     var unreadCount: Int {
         notifications.filter(\.isUnread).count
+    }
+
+    // MARK: - Search
+
+    struct SessionSearchHit: Identifiable, Equatable {
+        let sessionID: String
+        let title: String
+        let snippet: String
+        let isActive: Bool
+
+        var id: String { sessionID }
+    }
+
+    var hasSearchQuery: Bool {
+        !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// Search hits collapsed to one row per session, preserving the server's
+    /// relevance ordering.
+    var searchHits: [SessionSearchHit] {
+        let activeIDs = Set(sessions.filter(\.isActive).map(\.id))
+        var seen = Set<String>()
+        var hits: [SessionSearchHit] = []
+        for result in searchResults {
+            guard seen.insert(result.sessionId).inserted else { continue }
+            let name = result.sessionName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let title: String
+            if !name.isEmpty {
+                title = name
+            } else if let session = sessions.first(where: { $0.id == result.sessionId }) {
+                title = session.displayTitle
+            } else {
+                title = result.sessionId
+            }
+            hits.append(SessionSearchHit(
+                sessionID: result.sessionId,
+                title: title,
+                snippet: result.snippet.replacingOccurrences(of: "\n", with: " "),
+                isActive: activeIDs.contains(result.sessionId)
+            ))
+        }
+        return hits
+    }
+
+    /// Debounced session search driven by the search field. Clears results for
+    /// blank queries or when the server is down.
+    func setSearchQuery(_ query: String) {
+        if searchQuery != query { searchQuery = query }
+        searchTask?.cancel()
+        searchResults = []
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard serverState == .running, !trimmed.isEmpty else { return }
+        searchTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled, let self else { return }
+            guard let results = try? await self.api.search(query: trimmed, limit: 50) else { return }
+            guard !Task.isCancelled else { return }
+            self.searchResults = results
+        }
+    }
+
+    func openOmnivueSearch() {
+        let trimmed = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              let url = DeepLink.searchURL(baseURL: settings.baseURL, query: trimmed) else { return }
+        open(url)
     }
 
     // MARK: - Polling
@@ -72,10 +137,10 @@ final class AppState: ObservableObject {
 
     func refreshOnce() async {
         if await api.probe() {
-            serverState = .running
+            if serverState != .running { serverState = .running }
             if let status = try? await api.status() {
-                version = status.version
-                pid = status.pid
+                if version != status.version { version = status.version }
+                if pid != status.pid { pid = status.pid }
             }
             await loadSessions()
             await loadNotifications()
@@ -90,8 +155,9 @@ final class AppState: ObservableObject {
         } else {
             serverState = serverState == .starting || serverState == .restarting ? serverState : .notRunning
             if serverState == .notRunning {
-                sessions = []
+                updateSessions([])
                 notifications = []
+                searchResults = []
                 version = nil
                 pid = nil
             }
@@ -100,13 +166,21 @@ final class AppState: ObservableObject {
     }
 
     private func loadSessions() async {
-        if let list = try? await api.sessions() {
-            sessions = list
-        }
+        guard let list = try? await api.sessions() else { return }
+        guard list != sessions else { return }
+        updateSessions(list)
+    }
+
+    private func updateSessions(_ allSessions: [Session]) {
+        let parents = allSessions.filter { $0.parentId == nil }
+        sessions = parents
+        recentSessionsCache = Array(parents
+            .sorted { ($0.updatedDate ?? .distantPast) > ($1.updatedDate ?? .distantPast) }
+            .prefix(settings.recentCount))
     }
 
     private func loadNotifications() async {
-        if let list = try? await api.notifications(limit: 50) {
+        if let list = try? await api.notifications(limit: 50), list != notifications {
             notifications = list
         }
     }

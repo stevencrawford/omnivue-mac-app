@@ -67,6 +67,47 @@ public struct NotificationItem: Codable, Identifiable, Equatable {
     }
 }
 
+/// A search hit as returned by `GET /_/api/search`.
+public struct SearchResult: Codable, Equatable {
+    public let sessionId: String
+    public let sessionName: String?
+    public let sourceId: String
+    public let chunkType: String
+    public let repository: String?
+    public let snippet: String
+    public let updatedAt: String?
+    public let fileTitle: String?
+    public let fileId: String?
+    public let messageIndex: Int?
+    public let tagName: String?
+
+    public init(
+        sessionId: String,
+        sessionName: String? = nil,
+        sourceId: String = "",
+        chunkType: String = "",
+        repository: String? = nil,
+        snippet: String = "",
+        updatedAt: String? = nil,
+        fileTitle: String? = nil,
+        fileId: String? = nil,
+        messageIndex: Int? = nil,
+        tagName: String? = nil
+    ) {
+        self.sessionId = sessionId
+        self.sessionName = sessionName
+        self.sourceId = sourceId
+        self.chunkType = chunkType
+        self.repository = repository
+        self.snippet = snippet
+        self.updatedAt = updatedAt
+        self.fileTitle = fileTitle
+        self.fileId = fileId
+        self.messageIndex = messageIndex
+        self.tagName = tagName
+    }
+}
+
 /// Notification preferences stored by the omnivue server under
 /// `notifications.settings`. The status bar app mirrors the server's own
 /// classification policy so the user configures once.
@@ -133,11 +174,14 @@ extension Date {
     /// Parses RFC3339 timestamps as produced by Go's `time.Time` JSON output,
     /// with or without fractional seconds.
     public static func rfc3339(_ string: String) -> Date? {
-        let whole = ISO8601DateFormatter()
-        whole.formatOptions = [.withInternetDateTime]
-        if let date = whole.date(from: string) { return date }
-        let fractional = ISO8601DateFormatter()
-        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return fractional.date(from: string)
+        if let date = rfc3339Whole.date(from: string) { return date }
+        return rfc3339Fractional.date(from: string)
     }
+
+    private static let rfc3339Whole = ISO8601DateFormatter()
+    private static let rfc3339Fractional: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }()
 }

@@ -8,14 +8,19 @@ struct MenuView: View {
         VStack(alignment: .leading, spacing: 0) {
             statusHeader
             Divider()
-            serverActions
-            if !state.activeSessions.isEmpty {
+            searchField
+            if state.hasSearchQuery {
                 Divider()
-                activeSection
-            }
-            if !state.recentSessions.isEmpty {
+                searchResultsSection
                 Divider()
-                recentSection
+                searchInOmnivueButton
+            } else {
+                Divider()
+                serverActions
+                if !state.recentSessions.isEmpty {
+                    Divider()
+                    recentSection
+                }
             }
             Divider()
             notificationsSection
@@ -24,20 +29,26 @@ struct MenuView: View {
             Divider()
             quitButton
         }
-        .padding(4)
+        .padding(6)
+        .frame(width: 300)
+        .buttonStyle(.plain)
     }
 
     // MARK: - Status
 
     private var statusHeader: some View {
         HStack(spacing: 6) {
-            Circle()
-                .fill(state.serverState == .running ? Color.green : Color.gray)
-                .frame(width: 8, height: 8)
+            Image(systemName: "circle.fill")
+                .font(.system(size: 8))
+                .foregroundStyle(state.serverState == .running ? Color.green : Color.gray)
             Text(statusText)
                 .fontWeight(.semibold)
             if let version = state.version {
-                Text("v\(version)")
+                Text("v\(version) · port \(String(state.settings.port))")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                Text("port \(String(state.settings.port))")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -56,36 +67,115 @@ struct MenuView: View {
         }
     }
 
+    // MARK: - Search
+
+    private var searchField: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+            TextField("Search sessions…", text: $state.searchQuery)
+                .textFieldStyle(.plain)
+                .font(.system(size: 12))
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 8)
+        .onChange(of: state.searchQuery) { newValue in
+            state.setSearchQuery(newValue)
+        }
+    }
+
+    private var searchResultsSection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            sectionHeader("Results")
+            if state.searchHits.isEmpty {
+                Text("No matches")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+            } else {
+                ForEach(state.searchHits.prefix(8)) { hit in
+                    searchHitRow(hit)
+                }
+            }
+        }
+    }
+
+    private func searchHitRow(_ hit: AppState.SessionSearchHit) -> some View {
+        Button {
+            state.openSessionByID(hit.sessionID)
+        } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Image(systemName: "circle.fill")
+                        .font(.system(size: 6))
+                        .foregroundStyle(hit.isActive ? Color.blue : Color.gray.opacity(0.6))
+                    Text(hit.title)
+                        .lineLimit(1)
+                    Spacer()
+                }
+                if !hit.snippet.isEmpty {
+                    Text(hit.snippet)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .padding(.leading, 12)
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+    }
+
+    private var searchInOmnivueButton: some View {
+        Button {
+            state.openOmnivueSearch()
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "arrow.up.right.square")
+                    .font(.system(size: 10))
+                Text("Search all results in Omnivue")
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+    }
+
     // MARK: - Server actions
 
     private var serverActions: some View {
         Group {
             if state.serverState == .running {
-                Button("Open in Browser") { state.openHome() }
-                Button("Restart Server") { Task { await state.restartServer() } }
-                Button("Stop Server") { Task { await state.stopServer() } }
+                actionButton("Open in Browser") { state.openHome() }
+                actionButton("Restart Server") { Task { await state.restartServer() } }
+                actionButton("Stop Server") { Task { await state.stopServer() } }
             } else {
-                Button("Start Omnivue") { Task { await state.startServer() } }
+                actionButton("Start Omnivue") { Task { await state.startServer() } }
             }
             if let error = state.errorMessage {
                 Text(error)
                     .font(.caption)
                     .foregroundStyle(.red)
                     .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
             }
         }
+    }
+
+    private func actionButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(title, action: action)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
     }
 
     // MARK: - Sessions
-
-    private var activeSection: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            sectionHeader("Active Sessions")
-            ForEach(state.activeSessions.prefix(8)) { session in
-                sessionRow(session)
-            }
-        }
-    }
 
     private var recentSection: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -101,9 +191,9 @@ struct MenuView: View {
             state.openSession(session)
         } label: {
             HStack(spacing: 6) {
-                Circle()
-                    .fill(session.isActive ? Color.green : Color.gray)
-                    .frame(width: 6, height: 6)
+                Image(systemName: "circle.fill")
+                    .font(.system(size: 6))
+                    .foregroundStyle(session.isActive ? Color.blue : Color.gray.opacity(0.6))
                 Text(session.displayTitle)
                     .lineLimit(1)
                 Spacer()
@@ -112,6 +202,9 @@ struct MenuView: View {
                     .foregroundStyle(.secondary)
             }
             .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
         }
     }
 
@@ -122,8 +215,10 @@ struct MenuView: View {
             sectionHeader("Notifications")
             if state.unreadCount == 0 {
                 Text("No unread notifications")
+                    .font(.caption)
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
             } else {
                 ForEach(state.notifications.filter(\.isUnread).prefix(5)) { notification in
                     Button {
@@ -139,6 +234,9 @@ struct MenuView: View {
                             Spacer()
                         }
                         .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
                     }
                 }
             }
@@ -150,24 +248,23 @@ struct MenuView: View {
     private var settingsSection: some View {
         VStack(alignment: .leading, spacing: 0) {
             sectionHeader("Settings")
-            Button {
-                Task { await state.toggleNotifications() }
-            } label: {
-                HStack {
-                    Text(state.notificationSettings.enabled ? "Notifications On" : "Notifications Off")
-                    Spacer()
-                    if state.notificationSettings.enabled {
-                        Image(systemName: "checkmark")
-                            .foregroundStyle(.secondary)
-                    }
-                }
+            Toggle(state.notificationSettings.enabled ? "Notifications On" : "Notifications Off", isOn: notificationsBinding)
                 .padding(.horizontal, 8)
-            }
+                .padding(.vertical, 3)
             Toggle("Launch at Login", isOn: launchAtLoginBinding)
                 .padding(.horizontal, 8)
+                .padding(.vertical, 3)
             Toggle("Unread Badge", isOn: unreadBadgeBinding)
                 .padding(.horizontal, 8)
+                .padding(.vertical, 3)
         }
+    }
+
+    private var notificationsBinding: Binding<Bool> {
+        Binding(
+            get: { state.notificationSettings.enabled },
+            set: { _ in Task { await state.toggleNotifications() } }
+        )
     }
 
     private var launchAtLoginBinding: Binding<Bool> {
@@ -190,6 +287,10 @@ struct MenuView: View {
         Button("Quit Omnivue Status Bar") {
             NSApplication.shared.terminate(nil)
         }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
     }
 
     // MARK: - Helpers
@@ -200,20 +301,34 @@ struct MenuView: View {
             .fontWeight(.medium)
             .foregroundStyle(.secondary)
             .padding(.horizontal, 8)
-            .padding(.top, 6)
-            .padding(.bottom, 2)
+            .padding(.top, 8)
+            .padding(.bottom, 4)
     }
 }
 
 struct StatusBarLabel: View {
     @ObservedObject var state: AppState
 
+    private static let statusBarIcon: NSImage? = {
+        guard let url = Bundle.main.url(forResource: "StatusBarIcon", withExtension: "png"),
+              let image = NSImage(contentsOf: url) else {
+            return nil
+        }
+        image.isTemplate = true
+        image.size = NSSize(width: 18, height: 18)
+        return image
+    }()
+
     var body: some View {
         HStack(spacing: 4) {
-            Image(systemName: state.serverState == .running ? "circle.fill" : "circle.dotted")
-                .foregroundStyle(state.serverState == .running ? Color.green : Color.secondary)
+            if let image = Self.statusBarIcon {
+                Image(nsImage: image)
+            } else {
+                Image(systemName: state.serverState == .running ? "circle.fill" : "circle.dotted")
+                    .foregroundStyle(state.serverState == .running ? Color.green : Color.secondary)
+            }
             if state.settings.showUnreadBadge, state.unreadCount > 0 {
-                Text("\(state.unreadCount)")
+                Text(verbatim: "\(state.unreadCount)")
                     .font(.caption2.monospacedDigit())
                     .foregroundStyle(.orange)
             }

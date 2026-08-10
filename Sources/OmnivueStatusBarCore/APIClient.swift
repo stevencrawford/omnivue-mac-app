@@ -30,6 +30,13 @@ public struct APIClient {
         try await get("_/api/sessions")
     }
 
+    public func search(query: String, limit: Int = 50) async throws -> [SearchResult] {
+        try await get("_/api/search", query: [
+            URLQueryItem(name: "q", value: query),
+            URLQueryItem(name: "limit", value: "\(limit)"),
+        ])
+    }
+
     public func notifications(limit: Int = 50, unreadOnly: Bool = false) async throws -> [NotificationItem] {
         var query: [URLQueryItem] = [URLQueryItem(name: "limit", value: "\(limit)")]
         if unreadOnly {

@@ -262,12 +262,13 @@ final class AppState: ObservableObject {
         }
     }
 
-    func toggleNotifications() async {
-        var updated = notificationSettings
-        updated.enabled.toggle()
-        if updated.enabled {
+    func setNotificationsEnabled(_ enabled: Bool) async {
+        if enabled {
             _ = await notificationService.requestAuthorization()
         }
+        var updated = notificationSettings
+        updated.enabled = enabled
+        notificationSettings = updated
         if let saved = try? await api.saveNotificationSettings(updated) {
             notificationSettings = saved
             notificationService.updateSettings(saved)

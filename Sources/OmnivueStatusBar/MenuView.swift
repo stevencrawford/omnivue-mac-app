@@ -3,6 +3,7 @@ import OmnivueStatusBarCore
 
 struct MenuView: View {
     @ObservedObject var state: AppState
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -77,6 +78,17 @@ struct MenuView: View {
             TextField("Search sessions…", text: $state.searchQuery)
                 .textFieldStyle(.plain)
                 .font(.system(size: 12))
+            if !state.searchQuery.isEmpty {
+                Button {
+                    state.setSearchQuery("")
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("Clear search")
+                }
+                .buttonStyle(.plain)
+            }
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 8)
@@ -105,6 +117,7 @@ struct MenuView: View {
     private func searchHitRow(_ hit: AppState.SessionSearchHit) -> some View {
         Button {
             state.openSessionByID(hit.sessionID)
+            dismissPanel()
         } label: {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
@@ -116,10 +129,7 @@ struct MenuView: View {
                     Spacer()
                 }
                 if !hit.snippet.isEmpty {
-                    Text(hit.snippet)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                    CaptionText(hit.snippet)
                         .padding(.leading, 12)
                 }
             }
@@ -128,6 +138,7 @@ struct MenuView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
         }
+        .buttonStyle(MenuRowButtonStyle())
     }
 
     private var searchInOmnivueButton: some View {
@@ -144,6 +155,7 @@ struct MenuView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
         }
+        .buttonStyle(MenuRowButtonStyle())
     }
 
     // MARK: - Server actions
@@ -168,11 +180,14 @@ struct MenuView: View {
     }
 
     private func actionButton(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(title, action: action)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 5)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
+        Button(action: action) {
+            Text(title)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(MenuRowButtonStyle())
     }
 
     // MARK: - Sessions
@@ -197,15 +212,14 @@ struct MenuView: View {
                 Text(session.displayTitle)
                     .lineLimit(1)
                 Spacer()
-                Text(session.agentLabel)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                CaptionText(session.agentLabel)
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 5)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
         }
+        .buttonStyle(MenuRowButtonStyle())
     }
 
     // MARK: - Notifications
@@ -225,10 +239,7 @@ struct MenuView: View {
                         state.openNotification(notification)
                     } label: {
                         HStack(spacing: 6) {
-                            Image(systemName: notification.severity == "attention" ? "exclamationmark" : "info")
-                                .font(.system(size: 9))
-                                .foregroundStyle(notification.severity == "attention" ? Color.orange : Color.secondary)
-                                .frame(width: 12)
+                            NotificationGlyph(severity: notification.severity ?? "")
                             Text(notification.displayTitle)
                                 .lineLimit(1)
                             Spacer()
@@ -238,6 +249,7 @@ struct MenuView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .contentShape(Rectangle())
                     }
+                    .buttonStyle(MenuRowButtonStyle())
                 }
             }
         }
@@ -254,16 +266,13 @@ struct MenuView: View {
             Toggle("Launch at Login", isOn: launchAtLoginBinding)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 3)
-            Toggle("Unread Badge", isOn: unreadBadgeBinding)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
         }
     }
 
     private var notificationsBinding: Binding<Bool> {
         Binding(
             get: { state.notificationSettings.enabled },
-            set: { _ in Task { await state.toggleNotifications() } }
+            set: { newValue in Task { await state.setNotificationsEnabled(newValue) } }
         )
     }
 
@@ -274,26 +283,30 @@ struct MenuView: View {
         )
     }
 
-    private var unreadBadgeBinding: Binding<Bool> {
-        Binding(
-            get: { state.settings.showUnreadBadge },
-            set: { state.settings.showUnreadBadge = $0 }
-        )
-    }
-
     // MARK: - Quit
 
     private var quitButton: some View {
-        Button("Quit Omnivue Status Bar") {
+        Button {
             NSApplication.shared.terminate(nil)
+        } label: {
+            Text("Quit Omnivue Status Bar")
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(Rectangle())
+        .buttonStyle(MenuRowButtonStyle())
     }
 
     // MARK: - Helpers
+
+    /// Closes the status bar window. With `.menuBarExtraStyle(.window)` the
+    /// panel is an `NSPanel`; SwiftUI's `dismiss` can be unreliable here, so
+    /// also close it directly via AppKit.
+    private func dismissPanel() {
+        dismiss()
+        NSApp.keyWindow?.close()
+    }
 
     private func sectionHeader(_ title: String) -> some View {
         Text(title)
@@ -320,18 +333,78 @@ struct StatusBarLabel: View {
     }()
 
     var body: some View {
-        HStack(spacing: 4) {
-            if let image = Self.statusBarIcon {
-                Image(nsImage: image)
-            } else {
-                Image(systemName: state.serverState == .running ? "circle.fill" : "circle.dotted")
-                    .foregroundStyle(state.serverState == .running ? Color.green : Color.secondary)
-            }
-            if state.settings.showUnreadBadge, state.unreadCount > 0 {
-                Text(verbatim: "\(state.unreadCount)")
-                    .font(.caption2.monospacedDigit())
-                    .foregroundStyle(.orange)
-            }
+        if let image = Self.statusBarIcon {
+            Image(nsImage: image)
+        } else {
+            Image(systemName: state.serverState == .running ? "circle.fill" : "circle.dotted")
+                .foregroundStyle(state.serverState == .running ? Color.green : Color.secondary)
         }
+    }
+}
+
+/// Matches the blue highlight AppKit draws behind a hovered native menu item.
+/// Titles and symbols inherit white while hovered; sub-caption text follows via
+/// the `rowHover` environment value.
+struct MenuRowButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        MenuRowHighlight(isPressed: configuration.isPressed, label: configuration.label)
+    }
+}
+
+private struct MenuRowHighlight<Label: View>: View {
+    @State private var isHovered = false
+    let isPressed: Bool
+    let label: Label
+
+    var body: some View {
+        label
+            .foregroundStyle(isHovered ? Color.white : Color.primary)
+            .environment(\.rowHover, isHovered)
+            .background(
+                RoundedRectangle(cornerRadius: 5)
+                    .fill(isPressed ? Color.accentColor.opacity(0.75) : (isHovered ? Color.accentColor : Color.clear))
+            )
+            .onHover { isHovered = $0 }
+    }
+}
+
+/// Caption text that flips to white while its row is hover-highlighted.
+private struct CaptionText: View {
+    @Environment(\.rowHover) private var hovering
+    let text: String
+
+    init(_ text: String) {
+        self.text = text
+    }
+
+    var body: some View {
+        Text(text)
+            .font(.caption)
+            .lineLimit(1)
+            .foregroundStyle(hovering ? Color.white : Color.secondary)
+    }
+}
+
+/// Severity glyph for notification rows; secondary icons go white on hover.
+private struct NotificationGlyph: View {
+    @Environment(\.rowHover) private var hovering
+    let severity: String
+
+    var body: some View {
+        Image(systemName: severity == "attention" ? "exclamationmark" : "info")
+            .font(.system(size: 9))
+            .foregroundStyle(severity == "attention" ? Color.orange : (hovering ? Color.white : Color.secondary))
+            .frame(width: 12)
+    }
+}
+
+private struct RowHoverKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+private extension EnvironmentValues {
+    var rowHover: Bool {
+        get { self[RowHoverKey.self] }
+        set { self[RowHoverKey.self] = newValue }
     }
 }

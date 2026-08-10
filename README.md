@@ -10,8 +10,7 @@ embedded in the `.app` bundle, so the companion is self-contained.
 
 ## Features
 
-- **Server status at a glance** — menu bar dot shows whether Omnivue is running;
-  a badge shows unread notification count.
+- **Server status at a glance** — menu bar dot shows whether Omnivue is running.
 - **Server control** — Start (launches the embedded binary detached), Restart,
   Stop, Open in Browser.
 - **Sessions** — Active sessions and a Recent list (last 5 by default); click to
@@ -19,7 +18,7 @@ embedded in the `.app` bundle, so the companion is self-contained.
 - **Notifications** — native macOS notifications for incoming questions,
   permission requests, and task completions. Clicking a notification opens the
   session and marks it read.
-- **Settings** — server port, launch at login, unread badge, notifications
+- **Settings** — server port, launch at login, notifications
   on/off.
 
 ## Requirements
@@ -75,7 +74,6 @@ Preferences live in `UserDefaults` under the `omnivue-` prefix:
 |-----|---------|---------|
 | `omnivue-port` | `6275` | Server port to probe / start |
 | `omnivue-launch-at-login` | off | Register as a login item (`SMAppService`) |
-| `omnivue-show-unread-badge` | on | Show unread count in the menu bar |
 | `omnivue-recent-count` | `5` | Number of recent sessions shown |
 
 ## Architecture

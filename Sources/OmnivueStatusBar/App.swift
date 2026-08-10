@@ -32,12 +32,20 @@ extension AppState {
     }
 
     func applyLaunchAtLogin(_ enabled: Bool) {
+        Task.detached(priority: .userInitiated) {
+            await Self.registerLaunchItem(enabled)
+        }
+    }
+
+    /// `SMAppService` calls can be slow (they talk to the system's launch
+    /// services), so never run them on the main thread.
+    nonisolated private static func registerLaunchItem(_ enabled: Bool) async {
         if #available(macOS 13.0, *) {
             let status = SMAppService.mainApp.status
             if enabled, status != .enabled {
                 try? SMAppService.mainApp.register()
             } else if !enabled, status != .notRegistered, status != .requiresApproval {
-                try? SMAppService.mainApp.unregister()
+                try? await SMAppService.mainApp.unregister()
             }
         }
     }

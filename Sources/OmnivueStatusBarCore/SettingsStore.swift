@@ -7,7 +7,6 @@ public final class SettingsStore {
     private let defaults: UserDefaults
     private static let portKey = "omnivue-port"
     private static let launchAtLoginKey = "omnivue-launch-at-login"
-    private static let showUnreadBadgeKey = "omnivue-show-unread-badge"
     private static let recentCountKey = "omnivue-recent-count"
 
     public init(defaults: UserDefaults = .standard) {
@@ -31,14 +30,6 @@ public final class SettingsStore {
     public var launchAtLogin: Bool {
         get { defaults.bool(forKey: Self.launchAtLoginKey) }
         set { defaults.set(newValue, forKey: Self.launchAtLoginKey) }
-    }
-
-    public var showUnreadBadge: Bool {
-        get {
-            guard let value = defaults.object(forKey: Self.showUnreadBadgeKey) as? Bool else { return true }
-            return value
-        }
-        set { defaults.set(newValue, forKey: Self.showUnreadBadgeKey) }
     }
 
     public var recentCount: Int {

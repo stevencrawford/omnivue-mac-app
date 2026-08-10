@@ -1,0 +1,410 @@
+import SwiftUI
+import OmnivueStatusBarCore
+
+struct MenuView: View {
+    @ObservedObject var state: AppState
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            statusHeader
+            Divider()
+            searchField
+            if state.hasSearchQuery {
+                Divider()
+                searchResultsSection
+                Divider()
+                searchInOmnivueButton
+            } else {
+                Divider()
+                serverActions
+                if !state.recentSessions.isEmpty {
+                    Divider()
+                    recentSection
+                }
+            }
+            Divider()
+            notificationsSection
+            Divider()
+            settingsSection
+            Divider()
+            quitButton
+        }
+        .padding(6)
+        .frame(width: 300)
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - Status
+
+    private var statusHeader: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "circle.fill")
+                .font(.system(size: 8))
+                .foregroundStyle(state.serverState == .running ? Color.green : Color.gray)
+            Text(statusText)
+                .fontWeight(.semibold)
+            if let version = state.version {
+                Text("v\(version) · port \(String(state.settings.port))")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                Text("port \(String(state.settings.port))")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+    }
+
+    private var statusText: String {
+        switch state.serverState {
+        case .notRunning: return "Omnivue not running"
+        case .starting: return "Starting Omnivue…"
+        case .running: return "Omnivue running"
+        case .restarting: return "Restarting Omnivue…"
+        case .error(let message): return message
+        }
+    }
+
+    // MARK: - Search
+
+    private var searchField: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+            TextField("Search sessions…", text: $state.searchQuery)
+                .textFieldStyle(.plain)
+                .font(.system(size: 12))
+            if !state.searchQuery.isEmpty {
+                Button {
+                    state.setSearchQuery("")
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("Clear search")
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 8)
+        .onChange(of: state.searchQuery) { newValue in
+            state.setSearchQuery(newValue)
+        }
+    }
+
+    private var searchResultsSection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            sectionHeader("Results")
+            if state.searchHits.isEmpty {
+                Text("No matches")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+            } else {
+                ForEach(state.searchHits.prefix(8)) { hit in
+                    searchHitRow(hit)
+                }
+            }
+        }
+    }
+
+    private func searchHitRow(_ hit: AppState.SessionSearchHit) -> some View {
+        Button {
+            state.openSessionByID(hit.sessionID)
+            dismissPanel()
+        } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Image(systemName: "circle.fill")
+                        .font(.system(size: 6))
+                        .foregroundStyle(hit.isActive ? Color.blue : Color.gray.opacity(0.6))
+                    Text(hit.title)
+                        .lineLimit(1)
+                    Spacer()
+                }
+                if !hit.snippet.isEmpty {
+                    CaptionText(hit.snippet)
+                        .padding(.leading, 12)
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(MenuRowButtonStyle())
+    }
+
+    private var searchInOmnivueButton: some View {
+        Button {
+            state.openOmnivueSearch()
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "arrow.up.right.square")
+                    .font(.system(size: 10))
+                Text("Search all results in Omnivue")
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(MenuRowButtonStyle())
+    }
+
+    // MARK: - Server actions
+
+    private var serverActions: some View {
+        Group {
+            if state.serverState == .running {
+                actionButton("Open in Browser") { state.openHome() }
+                actionButton("Restart Server") { Task { await state.restartServer() } }
+                actionButton("Stop Server") { Task { await state.stopServer() } }
+            } else {
+                actionButton("Start Omnivue") { Task { await state.startServer() } }
+            }
+            if let error = state.errorMessage {
+                Text(error)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+            }
+        }
+    }
+
+    private func actionButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(MenuRowButtonStyle())
+    }
+
+    // MARK: - Sessions
+
+    private var recentSection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            sectionHeader("Recent")
+            ForEach(state.recentSessions) { session in
+                sessionRow(session)
+            }
+        }
+    }
+
+    private func sessionRow(_ session: Session) -> some View {
+        Button {
+            state.openSession(session)
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "circle.fill")
+                    .font(.system(size: 6))
+                    .foregroundStyle(session.isActive ? Color.blue : Color.gray.opacity(0.6))
+                Text(session.displayTitle)
+                    .lineLimit(1)
+                Spacer()
+                CaptionText(session.agentLabel)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(MenuRowButtonStyle())
+    }
+
+    // MARK: - Notifications
+
+    private var notificationsSection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            sectionHeader("Notifications")
+            if state.unreadCount == 0 {
+                Text("No unread notifications")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+            } else {
+                ForEach(state.notifications.filter(\.isUnread).prefix(5)) { notification in
+                    Button {
+                        state.openNotification(notification)
+                    } label: {
+                        HStack(spacing: 6) {
+                            NotificationGlyph(severity: notification.severity ?? "")
+                            Text(notification.displayTitle)
+                                .lineLimit(1)
+                            Spacer()
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(MenuRowButtonStyle())
+                }
+            }
+        }
+    }
+
+    // MARK: - Settings
+
+    private var settingsSection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            sectionHeader("Settings")
+            Toggle(state.notificationSettings.enabled ? "Notifications On" : "Notifications Off", isOn: notificationsBinding)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+            Toggle("Launch at Login", isOn: launchAtLoginBinding)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+        }
+    }
+
+    private var notificationsBinding: Binding<Bool> {
+        Binding(
+            get: { state.notificationSettings.enabled },
+            set: { newValue in Task { await state.setNotificationsEnabled(newValue) } }
+        )
+    }
+
+    private var launchAtLoginBinding: Binding<Bool> {
+        Binding(
+            get: { state.settings.launchAtLogin },
+            set: { state.settings.launchAtLogin = $0; state.applyLaunchAtLogin($0) }
+        )
+    }
+
+    // MARK: - Quit
+
+    private var quitButton: some View {
+        Button {
+            NSApplication.shared.terminate(nil)
+        } label: {
+            Text("Quit Omnivue Status Bar")
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(MenuRowButtonStyle())
+    }
+
+    // MARK: - Helpers
+
+    /// Closes the status bar window. With `.menuBarExtraStyle(.window)` the
+    /// panel is an `NSPanel`; SwiftUI's `dismiss` can be unreliable here, so
+    /// also close it directly via AppKit.
+    private func dismissPanel() {
+        dismiss()
+        NSApp.keyWindow?.close()
+    }
+
+    private func sectionHeader(_ title: String) -> some View {
+        Text(title)
+            .font(.caption)
+            .fontWeight(.medium)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 8)
+            .padding(.top, 8)
+            .padding(.bottom, 4)
+    }
+}
+
+struct StatusBarLabel: View {
+    @ObservedObject var state: AppState
+
+    private static let statusBarIcon: NSImage? = {
+        guard let url = Bundle.main.url(forResource: "StatusBarIcon", withExtension: "png"),
+              let image = NSImage(contentsOf: url) else {
+            return nil
+        }
+        image.isTemplate = true
+        image.size = NSSize(width: 18, height: 18)
+        return image
+    }()
+
+    var body: some View {
+        if let image = Self.statusBarIcon {
+            Image(nsImage: image)
+        } else {
+            Image(systemName: state.serverState == .running ? "circle.fill" : "circle.dotted")
+                .foregroundStyle(state.serverState == .running ? Color.green : Color.secondary)
+        }
+    }
+}
+
+/// Matches the blue highlight AppKit draws behind a hovered native menu item.
+/// Titles and symbols inherit white while hovered; sub-caption text follows via
+/// the `rowHover` environment value.
+struct MenuRowButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        MenuRowHighlight(isPressed: configuration.isPressed, label: configuration.label)
+    }
+}
+
+private struct MenuRowHighlight<Label: View>: View {
+    @State private var isHovered = false
+    let isPressed: Bool
+    let label: Label
+
+    var body: some View {
+        label
+            .foregroundStyle(isHovered ? Color.white : Color.primary)
+            .environment(\.rowHover, isHovered)
+            .background(
+                RoundedRectangle(cornerRadius: 5)
+                    .fill(isPressed ? Color.accentColor.opacity(0.75) : (isHovered ? Color.accentColor : Color.clear))
+            )
+            .onHover { isHovered = $0 }
+    }
+}
+
+/// Caption text that flips to white while its row is hover-highlighted.
+private struct CaptionText: View {
+    @Environment(\.rowHover) private var hovering
+    let text: String
+
+    init(_ text: String) {
+        self.text = text
+    }
+
+    var body: some View {
+        Text(text)
+            .font(.caption)
+            .lineLimit(1)
+            .foregroundStyle(hovering ? Color.white : Color.secondary)
+    }
+}
+
+/// Severity glyph for notification rows; secondary icons go white on hover.
+private struct NotificationGlyph: View {
+    @Environment(\.rowHover) private var hovering
+    let severity: String
+
+    var body: some View {
+        Image(systemName: severity == "attention" ? "exclamationmark" : "info")
+            .font(.system(size: 9))
+            .foregroundStyle(severity == "attention" ? Color.orange : (hovering ? Color.white : Color.secondary))
+            .frame(width: 12)
+    }
+}
+
+private struct RowHoverKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+private extension EnvironmentValues {
+    var rowHover: Bool {
+        get { self[RowHoverKey.self] }
+        set { self[RowHoverKey.self] = newValue }
+    }
+}

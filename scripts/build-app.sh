@@ -34,6 +34,9 @@ chmod +x "$RESOURCES/omnivue"
 if [[ -f "$REPO_ROOT/Resources/AppIcon.icns" ]]; then
   cp "$REPO_ROOT/Resources/AppIcon.icns" "$RESOURCES/AppIcon.icns"
 fi
+if [[ -f "$REPO_ROOT/Resources/StatusBarIcon.png" ]]; then
+  cp "$REPO_ROOT/Resources/StatusBarIcon.png" "$RESOURCES/StatusBarIcon.png"
+fi
 
 cat > "$CONTENTS/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="122 97 268 366" width="512" height="512">
+  <defs>
+    <mask id="lens">
+      <rect x="0" y="0" width="512" height="512" fill="white"/>
+      <circle cx="262" cy="238" r="6" fill="black"/>
+    </mask>
+  </defs>
+
+  <g transform="translate(0, 15)" fill="none" stroke="#ffffff" stroke-width="20"
+     stroke-linecap="round" stroke-linejoin="round">
+    <path d="M140,410 Q210,320 256,230"/>
+    <path d="M215,430 Q240,340 256,230"/>
+    <path d="M297,430 Q272,340 256,230"/>
+    <path d="M372,410 Q302,320 256,230"/>
+
+    <path d="M170,255 Q195,100 256,100 Q317,100 342,255 L322,255 Q256,190 190,255 Z"/>
+  </g>
+
+  <circle cx="256" cy="245" r="22" fill="#ffffff" mask="url(#lens)"/>
+</svg>

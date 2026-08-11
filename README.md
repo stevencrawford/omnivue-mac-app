@@ -1,12 +1,14 @@
-# Omnivue Status Bar (macOS)
+# Omnivue Status App (macOS)
 
 A native macOS menu bar companion for [Omnivue](https://github.com/stevencrawford/omnivue),
 the local AI session manager. It keeps an eye on your Omnivue server, lets you
 start/restart it, jumps into sessions, and surfaces incoming questions and
 task-complete events as native notifications.
 
-Built with Swift + SwiftUI `MenuBarExtra` (macOS 13+). The omnivue Go binary is
-embedded in the `.app` bundle, so the companion is self-contained.
+Built with Swift + SwiftUI `MenuBarExtra` (macOS 13+). Clicking the status bar
+item opens a small popover window (`.menuBarExtraStyle(.window)`) with custom
+content, rather than a native menu. The omnivue Go binary is embedded in the
+`.app` bundle, so the companion is self-contained.
 
 ## Features
 
@@ -48,13 +50,14 @@ make build
 make test
 ```
 
-The packaged app lives at `dist/Omnivue Status Bar.app`. Copy it to
+The packaged app lives at `dist/Omnivue Status App.app`. Copy it to
 `/Applications` (or wherever you like) and run it. First launch registers the
 menu bar item; the app has no Dock icon (`LSUIElement`).
 
 ## Usage
 
-- Click the menu bar icon. The dot is green when the server is running.
+- Click the menu bar icon to open the popover window. The dot is green when the
+  server is running.
 - **Start Omnivue** launches the embedded server on the configured port
   (default `6275`). A server already running on that port (e.g. started from the
   CLI) is reused.
@@ -88,7 +91,7 @@ Sources/OmnivueStatusBarCore/   SwiftPM library (no SwiftUI)
   SettingsStore.swift           UserDefaults-backed preferences
   DeliveredStore.swift          Notification dedupe across reconnects
   ServerProcess.swift           Detached launch of the embedded omnivue binary
-Sources/OmnivueStatusBar/       SwiftUI executable (MenuBarExtra)
+Sources/OmnivueStatusBar/       SwiftUI executable (MenuBarExtra, .window style)
   App.swift                     App + MenuBarExtra scene
   AppState.swift                Observable server state, polling, SSE handling
   NotificationService.swift     UNUserNotificationCenter delivery + click handling

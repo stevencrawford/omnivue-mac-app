@@ -46,6 +46,14 @@ public struct Session: Codable, Identifiable, Equatable {
     public var agentLabel: String { agent ?? "unknown" }
 }
 
+/// Resume-command variants as returned by `GET /_/api/sessions/{id}/resume`.
+public struct ResumeCommand: Codable, Equatable {
+    public let directory: String?
+    public let absolute: String?
+    public let relative: String?
+    public let agentCommand: String?
+}
+
 /// A notification row as returned by `GET /_/api/notifications` and the SSE
 /// `notification` event.
 public struct NotificationItem: Codable, Identifiable, Equatable {

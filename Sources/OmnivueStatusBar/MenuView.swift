@@ -16,8 +16,10 @@ struct MenuView: View {
                 Divider()
                 searchInOmnivueButton
             } else {
-                Divider()
-                serverActions
+                if state.serverState == .running || state.errorMessage != nil {
+                    Divider()
+                    serverActions
+                }
                 if !state.recentSessions.isEmpty {
                     Divider()
                     recentSection
@@ -44,18 +46,53 @@ struct MenuView: View {
                 .foregroundStyle(state.serverState == .running ? Color.green : Color.gray)
             Text(statusText)
                 .fontWeight(.semibold)
+                .lineLimit(1)
             if let version = state.version {
-                Text("v\(version) · port \(String(state.settings.port))")
+                Text("v\(version)")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-            } else {
-                Text("port \(String(state.settings.port))")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .layoutPriority(-1)
             }
+            Spacer()
+            headerActions
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
+    }
+
+    @ViewBuilder
+    private var headerActions: some View {
+        switch state.serverState {
+        case .running:
+            headerIcon("arrow.clockwise", color: .blue, label: "Restart Server") {
+                Task { await state.restartServer() }
+            }
+            headerIcon("stop.fill", color: .red, label: "Stop Server") {
+                Task { await state.stopServer() }
+            }
+        case .notRunning, .error:
+            headerIcon("play.fill", color: .green, label: "Start Omnivue") {
+                Task { await state.startServer() }
+            }
+        case .starting, .restarting:
+            ProgressView()
+                .controlSize(.small)
+                .frame(width: 18, height: 18)
+        }
+    }
+
+    private func headerIcon(_ systemName: String, color: Color, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: 11))
+                .foregroundStyle(color)
+                .frame(width: 18, height: 18)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .help(label)
     }
 
     private var statusText: String {
@@ -164,10 +201,6 @@ struct MenuView: View {
         Group {
             if state.serverState == .running {
                 actionButton("Open in Browser") { state.openHome() }
-                actionButton("Restart Server") { Task { await state.restartServer() } }
-                actionButton("Stop Server") { Task { await state.stopServer() } }
-            } else {
-                actionButton("Start Omnivue") { Task { await state.startServer() } }
             }
             if let error = state.errorMessage {
                 Text(error)
@@ -202,24 +235,11 @@ struct MenuView: View {
     }
 
     private func sessionRow(_ session: Session) -> some View {
-        Button {
+        SessionRow(session: session) {
             state.openSession(session)
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "circle.fill")
-                    .font(.system(size: 6))
-                    .foregroundStyle(session.isActive ? Color.blue : Color.gray.opacity(0.6))
-                Text(session.displayTitle)
-                    .lineLimit(1)
-                Spacer()
-                CaptionText(session.agentLabel)
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 5)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
+        } onCopy: {
+            state.copyResumeCommand(session)
         }
-        .buttonStyle(MenuRowButtonStyle())
     }
 
     // MARK: - Notifications
@@ -289,7 +309,7 @@ struct MenuView: View {
         Button {
             NSApplication.shared.terminate(nil)
         } label: {
-            Text("Quit Omnivue Status Bar")
+            Text("Quit")
                 .padding(.horizontal, 8)
                 .padding(.vertical, 5)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -382,6 +402,64 @@ private struct CaptionText: View {
             .font(.caption)
             .lineLimit(1)
             .foregroundStyle(hovering ? Color.white : Color.secondary)
+    }
+}
+
+/// A recent-session row: a full-width open button plus a trailing copy button
+/// that copies the agent resume command. Hover is hoisted to the container so
+/// the whole row (including the copy icon) highlights as one blue pill.
+private struct SessionRow: View {
+    @State private var isHovered = false
+    @State private var copied = false
+    let session: Session
+    let onOpen: () -> Void
+    let onCopy: () -> Void
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Button(action: onOpen) {
+                HStack(spacing: 6) {
+                    Image(systemName: "circle.fill")
+                        .font(.system(size: 6))
+                        .foregroundStyle(session.isActive ? Color.blue : Color.gray.opacity(0.6))
+                    Text(session.displayTitle)
+                        .lineLimit(1)
+                    Spacer()
+                    CaptionText(session.agentLabel)
+                }
+                .padding(.leading, 8)
+                .padding(.vertical, 5)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                onCopy()
+                withAnimation(.easeInOut(duration: 0.15)) { copied = true }
+                Task {
+                    try? await Task.sleep(for: .seconds(1.2))
+                    withAnimation(.easeInOut(duration: 0.15)) { copied = false }
+                }
+            } label: {
+                Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                    .font(.system(size: 10))
+                    .foregroundStyle(copied ? Color.green : (isHovered ? Color.white : Color.secondary))
+                    .frame(width: 22, height: 22)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Copy resume command")
+            .help("Copy \(session.agentLabel) resume command")
+        }
+        .padding(.trailing, 4)
+        .foregroundStyle(isHovered ? Color.white : Color.primary)
+        .environment(\.rowHover, isHovered)
+        .background(
+            RoundedRectangle(cornerRadius: 5)
+                .fill(isHovered ? Color.accentColor : Color.clear)
+        )
+        .onHover { isHovered = $0 }
     }
 }
 

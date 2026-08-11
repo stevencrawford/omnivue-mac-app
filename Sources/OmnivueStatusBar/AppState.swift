@@ -243,6 +243,18 @@ final class AppState: ObservableObject {
         openSessionByID(session.id)
     }
 
+    /// Copies the agent resume command (`binary + resume flag`) for a session
+    /// to the pasteboard. No-op when the server has no command for the agent.
+    func copyResumeCommand(_ session: Session) {
+        Task {
+            guard let command = try? await api.resumeCommand(sessionID: session.id),
+                  let relative = command.relative else { return }
+            let pasteboard = NSPasteboard.general
+            pasteboard.clearContents()
+            pasteboard.setString(relative, forType: .string)
+        }
+    }
+
     func openSessionByID(_ sessionID: String) {
         if let url = DeepLink.sessionURL(baseURL: settings.baseURL, sessionID: sessionID) {
             open(url)

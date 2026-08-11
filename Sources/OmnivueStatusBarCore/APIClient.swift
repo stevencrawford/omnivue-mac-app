@@ -30,6 +30,11 @@ public struct APIClient {
         try await get("_/api/sessions")
     }
 
+    /// Resume command for a session (`relative` is binary + resume flag).
+    public func resumeCommand(sessionID: String) async throws -> ResumeCommand {
+        try await get("_/api/sessions/\(sessionID)/resume")
+    }
+
     public func search(query: String, limit: Int = 50) async throws -> [SearchResult] {
         try await get("_/api/search", query: [
             URLQueryItem(name: "q", value: query),

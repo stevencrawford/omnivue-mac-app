@@ -13,6 +13,16 @@ final class AppState: ObservableObject {
         case error(String)
     }
 
+    enum UpdateState: Equatable {
+        case idle
+        case checking
+        case updateAvailable(latest: String, current: String)
+        case upToDate(current: String)
+        case upgrading
+        case upgraded(to: String)
+        case failed(String)
+    }
+
     @Published var serverState: ServerState = .notRunning
     @Published var version: String?
     @Published var pid: Int?
@@ -22,6 +32,7 @@ final class AppState: ObservableObject {
     @Published var errorMessage: String?
     @Published var searchQuery = ""
     @Published var searchResults: [SearchResult] = []
+    @Published private(set) var updateState: UpdateState = .idle
 
     let settings: SettingsStore
     let api: APIClient
@@ -228,6 +239,79 @@ final class AppState: ObservableObject {
 
     func stopServer() async {
         try? await api.shutdown()
+    }
+
+    // MARK: - Updates
+
+    /// Runs `omnivue upgrade --check` against the embedded binary. Transient
+    /// results (up to date, failure) revert to `.idle` after a moment.
+    func checkForUpdates() {
+        switch updateState {
+        case .idle, .failed: break
+        case .checking, .updateAvailable, .upToDate, .upgrading, .upgraded: return
+        }
+        updateState = .checking
+        Task { [weak self] in
+            guard let self, let client = self.upgradeClient else {
+                self?.updateState = .failed("omnivue binary not found")
+                return
+            }
+            let result = await client.check()
+            switch result {
+            case .updateAvailable(let latest, let current):
+                self.updateState = .updateAvailable(latest: latest, current: current)
+            case .upToDate(let current):
+                self.updateState = .upToDate(current: current)
+                self.settleUpdateState(from: .upToDate(current: current), to: .idle)
+            case .error(let message):
+                self.updateState = .failed(message)
+                self.settleUpdateState(from: .failed(message), to: .idle)
+            }
+        }
+    }
+
+    /// Runs `omnivue upgrade`, replacing the embedded binary in place. On
+    /// success a running server is restarted so the new binary takes effect.
+    func upgradeToLatest() {
+        guard case .updateAvailable = updateState else { return }
+        updateState = .upgrading
+        Task { [weak self] in
+            guard let self, let client = self.upgradeClient else {
+                self?.updateState = .failed("omnivue binary not found")
+                return
+            }
+            let result = await client.upgrade()
+            switch result {
+            case .upgraded(_, let to):
+                self.updateState = .upgraded(to: to)
+                self.settleUpdateState(from: .upgraded(to: to), to: .idle)
+                if self.serverState == .running {
+                    await self.restartServer()
+                }
+            case .message:
+                self.updateState = .upToDate(current: "")
+                self.settleUpdateState(from: .upToDate(current: ""), to: .idle)
+            case .error(let message):
+                self.updateState = .failed(message)
+                self.settleUpdateState(from: .failed(message), to: .idle)
+            }
+        }
+    }
+
+    private var upgradeClient: UpgradeClient? {
+        guard let binaryURL = ServerProcess.embeddedBinaryURL(in: .main) else { return nil }
+        return UpgradeClient(binaryURL: binaryURL)
+    }
+
+    /// Reverts a transient update state back to `.idle` after a short delay.
+    /// Only resets if `updateState` is still the expected value, so a newer
+    /// interaction is never clobbered by a stale settle.
+    private func settleUpdateState(from expected: UpdateState, to state: UpdateState) {
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2.5))
+            guard let self, self.updateState == expected else { return }
+            self.updateState = state
+        }
     }
 
     // MARK: - Navigation

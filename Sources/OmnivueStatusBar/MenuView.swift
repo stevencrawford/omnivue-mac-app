@@ -239,24 +239,11 @@ struct MenuView: View {
     }
 
     private func sessionRow(_ session: Session) -> some View {
-        Button {
+        SessionRow(session: session) {
             state.openSession(session)
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "circle.fill")
-                    .font(.system(size: 6))
-                    .foregroundStyle(session.isActive ? Color.blue : Color.gray.opacity(0.6))
-                Text(session.displayTitle)
-                    .lineLimit(1)
-                Spacer()
-                CaptionText(session.agentLabel)
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 5)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
+        } onCopy: {
+            state.copyResumeCommand(session)
         }
-        .buttonStyle(MenuRowButtonStyle())
     }
 
     // MARK: - Notifications
@@ -419,6 +406,64 @@ private struct CaptionText: View {
             .font(.caption)
             .lineLimit(1)
             .foregroundStyle(hovering ? Color.white : Color.secondary)
+    }
+}
+
+/// A recent-session row: a full-width open button plus a trailing copy button
+/// that copies the agent resume command. Hover is hoisted to the container so
+/// the whole row (including the copy icon) highlights as one blue pill.
+private struct SessionRow: View {
+    @State private var isHovered = false
+    @State private var copied = false
+    let session: Session
+    let onOpen: () -> Void
+    let onCopy: () -> Void
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Button(action: onOpen) {
+                HStack(spacing: 6) {
+                    Image(systemName: "circle.fill")
+                        .font(.system(size: 6))
+                        .foregroundStyle(session.isActive ? Color.blue : Color.gray.opacity(0.6))
+                    Text(session.displayTitle)
+                        .lineLimit(1)
+                    Spacer()
+                    CaptionText(session.agentLabel)
+                }
+                .padding(.leading, 8)
+                .padding(.vertical, 5)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                onCopy()
+                withAnimation(.easeInOut(duration: 0.15)) { copied = true }
+                Task {
+                    try? await Task.sleep(for: .seconds(1.2))
+                    withAnimation(.easeInOut(duration: 0.15)) { copied = false }
+                }
+            } label: {
+                Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                    .font(.system(size: 10))
+                    .foregroundStyle(copied ? Color.green : (isHovered ? Color.white : Color.secondary))
+                    .frame(width: 22, height: 22)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Copy resume command")
+            .help("Copy \(session.agentLabel) resume command")
+        }
+        .padding(.trailing, 4)
+        .foregroundStyle(isHovered ? Color.white : Color.primary)
+        .environment(\.rowHover, isHovered)
+        .background(
+            RoundedRectangle(cornerRadius: 5)
+                .fill(isHovered ? Color.accentColor : Color.clear)
+        )
+        .onHover { isHovered = $0 }
     }
 }
 

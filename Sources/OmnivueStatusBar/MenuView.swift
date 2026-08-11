@@ -48,15 +48,11 @@ struct MenuView: View {
                 .fontWeight(.semibold)
                 .lineLimit(1)
             if let version = state.version {
-                Text("v\(version) · port \(String(state.settings.port))")
+                Text("v\(version)")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .layoutPriority(-1)
-            } else {
-                Text("port \(String(state.settings.port))")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
             Spacer()
             headerActions
@@ -313,7 +309,7 @@ struct MenuView: View {
         Button {
             NSApplication.shared.terminate(nil)
         } label: {
-            Text("Quit Omnivue Status Bar")
+            Text("Quit")
                 .padding(.horizontal, 8)
                 .padding(.vertical, 5)
                 .frame(maxWidth: .infinity, alignment: .leading)

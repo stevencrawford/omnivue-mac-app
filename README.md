@@ -1,4 +1,4 @@
-# Omnivue Status Bar (macOS)
+# Omnivue Status App (macOS)
 
 A native macOS menu bar companion for [Omnivue](https://github.com/stevencrawford/omnivue),
 the local AI session manager. It keeps an eye on your Omnivue server, lets you
@@ -48,7 +48,7 @@ make build
 make test
 ```
 
-The packaged app lives at `dist/Omnivue Status Bar.app`. Copy it to
+The packaged app lives at `dist/Omnivue Status App.app`. Copy it to
 `/Applications` (or wherever you like) and run it. First launch registers the
 menu bar item; the app has no Dock icon (`LSUIElement`).
 

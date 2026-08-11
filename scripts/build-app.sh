@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Builds the Omnivue Status Bar .app bundle: resolves the omnivue binary,
+# Builds the Omnivue Status App .app bundle: resolves the omnivue binary,
 # compiles the Swift app in release mode, assembles the bundle (LSUIElement,
 # no Dock icon), and ad-hoc code signs it.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-APP_NAME="Omnivue Status Bar"
+APP_NAME="Omnivue Status App"
 BUNDLE_ID="${OMNIVUE_MAC_APP_BUNDLE_ID:-dev.omnivue.statusbar}"
 VERSION="${OMNIVUE_MAC_APP_VERSION:-0.1.0}"
 BUILD="${OMNIVUE_MAC_APP_BUILD:-1}"

@@ -16,8 +16,10 @@ struct MenuView: View {
                 Divider()
                 searchInOmnivueButton
             } else {
-                Divider()
-                serverActions
+                if state.serverState == .running || state.errorMessage != nil {
+                    Divider()
+                    serverActions
+                }
                 if !state.recentSessions.isEmpty {
                     Divider()
                     recentSection
@@ -44,18 +46,57 @@ struct MenuView: View {
                 .foregroundStyle(state.serverState == .running ? Color.green : Color.gray)
             Text(statusText)
                 .fontWeight(.semibold)
+                .lineLimit(1)
             if let version = state.version {
                 Text("v\(version) · port \(String(state.settings.port))")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .layoutPriority(-1)
             } else {
                 Text("port \(String(state.settings.port))")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            Spacer()
+            headerActions
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
+    }
+
+    @ViewBuilder
+    private var headerActions: some View {
+        switch state.serverState {
+        case .running:
+            headerIcon("arrow.clockwise", color: .blue, label: "Restart Server") {
+                Task { await state.restartServer() }
+            }
+            headerIcon("stop.fill", color: .red, label: "Stop Server") {
+                Task { await state.stopServer() }
+            }
+        case .notRunning, .error:
+            headerIcon("play.fill", color: .green, label: "Start Omnivue") {
+                Task { await state.startServer() }
+            }
+        case .starting, .restarting:
+            ProgressView()
+                .controlSize(.small)
+                .frame(width: 18, height: 18)
+        }
+    }
+
+    private func headerIcon(_ systemName: String, color: Color, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: 11))
+                .foregroundStyle(color)
+                .frame(width: 18, height: 18)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .help(label)
     }
 
     private var statusText: String {
@@ -164,10 +205,6 @@ struct MenuView: View {
         Group {
             if state.serverState == .running {
                 actionButton("Open in Browser") { state.openHome() }
-                actionButton("Restart Server") { Task { await state.restartServer() } }
-                actionButton("Stop Server") { Task { await state.stopServer() } }
-            } else {
-                actionButton("Start Omnivue") { Task { await state.startServer() } }
             }
             if let error = state.errorMessage {
                 Text(error)

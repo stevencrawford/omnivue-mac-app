@@ -22,6 +22,10 @@ content, rather than a native menu. The omnivue Go binary is embedded in the
   session and marks it read.
 - **Settings** — server port, launch at login, notifications
   on/off.
+- **Updates** — "Check for updates" runs the embedded binary's
+  `omnivue upgrade --check`; when a newer release exists an "Upgrade to vX"
+  row appears. Confirming replaces the binary in place and restarts a running
+  server so the new version takes effect.
 
 ## Requirements
 
@@ -91,6 +95,7 @@ Sources/OmnivueStatusBarCore/   SwiftPM library (no SwiftUI)
   SettingsStore.swift           UserDefaults-backed preferences
   DeliveredStore.swift          Notification dedupe across reconnects
   ServerProcess.swift           Detached launch of the embedded omnivue binary
+  UpgradeClient.swift           Runs `omnivue upgrade --check` / `upgrade`
 Sources/OmnivueStatusBar/       SwiftUI executable (MenuBarExtra, .window style)
   App.swift                     App + MenuBarExtra scene
   AppState.swift                Observable server state, polling, SSE handling

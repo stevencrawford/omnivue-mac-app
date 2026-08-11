@@ -30,6 +30,8 @@ struct MenuView: View {
             Divider()
             settingsSection
             Divider()
+            updatesSection
+            Divider()
             quitButton
         }
         .padding(6)
@@ -65,9 +67,6 @@ struct MenuView: View {
     private var headerActions: some View {
         switch state.serverState {
         case .running:
-            headerIcon("arrow.clockwise", color: .blue, label: "Restart Server") {
-                Task { await state.restartServer() }
-            }
             headerIcon("stop.fill", color: .red, label: "Stop Server") {
                 Task { await state.stopServer() }
             }
@@ -259,7 +258,7 @@ struct MenuView: View {
                         state.openNotification(notification)
                     } label: {
                         HStack(spacing: 6) {
-                            NotificationGlyph(severity: notification.severity ?? "")
+                            NotificationGlyph(kind: notification.kind, severity: notification.severity ?? "")
                             Text(notification.displayTitle)
                                 .lineLimit(1)
                             Spacer()
@@ -301,6 +300,125 @@ struct MenuView: View {
             get: { state.settings.launchAtLogin },
             set: { state.settings.launchAtLogin = $0; state.applyLaunchAtLogin($0) }
         )
+    }
+
+    // MARK: - Updates
+
+    @ViewBuilder
+    private var updatesSection: some View {
+        if case .updateAvailable(let latest, _) = state.updateState {
+            Button {
+                confirmUpgrade(to: latest)
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "arrow.down.circle")
+                        .font(.system(size: 11))
+                    Text("Upgrade to v\(latest)")
+                        .fontWeight(.medium)
+                    Spacer()
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(MenuRowButtonStyle())
+        }
+        updateCheckRow
+    }
+
+    @ViewBuilder
+    private var updateCheckRow: some View {
+        switch state.updateState {
+        case .idle, .updateAvailable:
+            updateCheckButton
+        case .checking:
+            HStack(spacing: 6) {
+                ProgressView()
+                    .controlSize(.small)
+                Text("Checking for updates…")
+                Spacer()
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+        case .upToDate:
+            HStack(spacing: 6) {
+                Image(systemName: "checkmark.circle")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.green)
+                Text("Omnivue is up to date")
+                Spacer()
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+        case .upgrading:
+            HStack(spacing: 6) {
+                ProgressView()
+                    .controlSize(.small)
+                Text("Upgrading…")
+                Spacer()
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+        case .upgraded(let to):
+            HStack(spacing: 6) {
+                Image(systemName: "checkmark.circle")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.green)
+                Text("Upgraded to v\(to)")
+                Spacer()
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+        case .failed:
+            Button {
+                state.checkForUpdates()
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "exclamationmark.triangle")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.orange)
+                    Text("Update check failed")
+                    Spacer()
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(MenuRowButtonStyle())
+        }
+    }
+
+    private var updateCheckButton: some View {
+        Button {
+            state.checkForUpdates()
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "arrow.clockwise")
+                    .font(.system(size: 11))
+                Text("Check for updates")
+                Spacer()
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(MenuRowButtonStyle())
+    }
+
+    /// Confirms before replacing the embedded binary in place.
+    private func confirmUpgrade(to version: String) {
+        let alert = NSAlert()
+        alert.messageText = "Upgrade Omnivue to v\(version)?"
+        alert.informativeText = "The latest release will be downloaded and the embedded omnivue binary replaced in place. A running server will be restarted."
+        alert.addButton(withTitle: "Upgrade")
+        alert.addButton(withTitle: "Cancel")
+        alert.alertStyle = .informational
+        NSApp.activate(ignoringOtherApps: true)
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        state.upgradeToLatest()
     }
 
     // MARK: - Quit
@@ -463,16 +581,39 @@ private struct SessionRow: View {
     }
 }
 
-/// Severity glyph for notification rows; secondary icons go white on hover.
+/// Per-kind glyph for notification rows; secondary icons go white on hover.
+/// Kinds mirror the server UI's `NotificationRow` so the menu and the web
+/// panel agree on what each notification means.
 private struct NotificationGlyph: View {
     @Environment(\.rowHover) private var hovering
+    let kind: String?
     let severity: String
 
     var body: some View {
-        Image(systemName: severity == "attention" ? "exclamationmark" : "info")
+        let symbol = Self.symbol(kind: kind, severity: severity)
+        Image(systemName: symbol.name)
             .font(.system(size: 9))
-            .foregroundStyle(severity == "attention" ? Color.orange : (hovering ? Color.white : Color.secondary))
+            .foregroundStyle(hovering ? Color.white : symbol.color)
             .frame(width: 12)
+    }
+
+    /// Maps a notification kind to an SF Symbol and tint, falling back to the
+    /// severity-based glyph for unknown kinds.
+    private static func symbol(kind: String?, severity: String) -> (name: String, color: Color) {
+        switch kind {
+        case "task_complete", "status_completed":
+            return ("checkmark.circle", .green)
+        case "question":
+            return ("questionmark.circle", .blue)
+        case "exit_plan_mode":
+            return ("map.fill", .orange)
+        case "permission_request":
+            return ("shield.fill", .orange)
+        default:
+            return severity == "attention"
+                ? ("exclamationmark", .orange)
+                : ("info", .secondary)
+        }
     }
 }
 

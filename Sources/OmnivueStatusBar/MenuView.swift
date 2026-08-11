@@ -67,9 +67,6 @@ struct MenuView: View {
     private var headerActions: some View {
         switch state.serverState {
         case .running:
-            headerIcon("arrow.clockwise", color: .blue, label: "Restart Server") {
-                Task { await state.restartServer() }
-            }
             headerIcon("stop.fill", color: .red, label: "Stop Server") {
                 Task { await state.stopServer() }
             }

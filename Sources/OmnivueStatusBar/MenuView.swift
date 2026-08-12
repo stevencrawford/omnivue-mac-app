@@ -412,7 +412,7 @@ struct MenuView: View {
     private func confirmUpgrade(to version: String) {
         let alert = NSAlert()
         alert.messageText = "Upgrade Omnivue to v\(version)?"
-        alert.informativeText = "The latest release will be downloaded and the embedded omnivue binary replaced in place. A running server will be restarted."
+        alert.informativeText = "Downloads and installs the update, then restarts the Omnivue server."
         alert.addButton(withTitle: "Upgrade")
         alert.addButton(withTitle: "Cancel")
         alert.alertStyle = .informational

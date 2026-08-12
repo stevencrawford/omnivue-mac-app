@@ -310,21 +310,35 @@ struct MenuView: View {
             Button {
                 confirmUpgrade(to: latest)
             } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "arrow.down.circle")
-                        .font(.system(size: 11))
-                    Text("Upgrade to v\(latest)")
-                        .fontWeight(.medium)
-                    Spacer()
-                }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 5)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
+                upgradeRow(latest: latest, isInstalling: false)
             }
             .buttonStyle(MenuRowButtonStyle())
+        } else if case .upgrading(let latest) = state.updateState {
+            upgradeRow(latest: latest, isInstalling: true)
         }
         updateCheckRow
+    }
+
+    /// The pinned upgrade row. While installation is in progress the download
+    /// icon is swapped for a spinner so the version being installed stays in
+    /// view.
+    private func upgradeRow(latest: String, isInstalling: Bool) -> some View {
+        HStack(spacing: 6) {
+            if isInstalling {
+                ProgressView()
+                    .controlSize(.small)
+            } else {
+                Image(systemName: "arrow.down.circle")
+                    .font(.system(size: 11))
+            }
+            Text("Upgrade to v\(latest)")
+                .fontWeight(.medium)
+            Spacer()
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
     }
 
     @ViewBuilder
@@ -351,15 +365,8 @@ struct MenuView: View {
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 5)
-        case .upgrading:
-            HStack(spacing: 6) {
-                ProgressView()
-                    .controlSize(.small)
-                Text("Upgrading…")
-                Spacer()
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 5)
+        case .upgrading(_):
+            EmptyView()
         case .upgraded(let to):
             HStack(spacing: 6) {
                 Image(systemName: "checkmark.circle")

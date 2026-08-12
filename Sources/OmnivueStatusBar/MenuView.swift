@@ -50,7 +50,7 @@ struct MenuView: View {
                 .fontWeight(.semibold)
                 .lineLimit(1)
             if let version = state.version {
-                Text("v\(version)")
+                Text("v\(versionText(version))")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -331,7 +331,7 @@ struct MenuView: View {
                 Image(systemName: "arrow.down.circle")
                     .font(.system(size: 11))
             }
-            Text("Upgrade to v\(latest)")
+            Text("Upgrade to v\(versionText(latest))")
                 .fontWeight(.medium)
             Spacer()
         }
@@ -372,7 +372,7 @@ struct MenuView: View {
                 Image(systemName: "checkmark.circle")
                     .font(.system(size: 11))
                     .foregroundStyle(.green)
-                Text("Upgraded to v\(to)")
+                Text("Upgraded to v\(versionText(to))")
                 Spacer()
             }
             .padding(.horizontal, 8)
@@ -418,7 +418,7 @@ struct MenuView: View {
     /// Confirms before replacing the embedded binary in place.
     private func confirmUpgrade(to version: String) {
         let alert = NSAlert()
-        alert.messageText = "Upgrade Omnivue to v\(version)?"
+        alert.messageText = "Upgrade Omnivue to v\(versionText(version))?"
         alert.informativeText = "Downloads and installs the update, then restarts the Omnivue server."
         alert.addButton(withTitle: "Upgrade")
         alert.addButton(withTitle: "Cancel")
@@ -444,6 +444,14 @@ struct MenuView: View {
     }
 
     // MARK: - Helpers
+
+    /// Strips a leading "v" from a version string so the UI's own "v" prefix
+    /// never doubles up when a tag already carries it.
+    private func versionText(_ version: String) -> String {
+        let trimmed = version.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.first == "v" || trimmed.first == "V" else { return trimmed }
+        return String(trimmed.dropFirst())
+    }
 
     /// Closes the status bar window. With `.menuBarExtraStyle(.window)` the
     /// panel is an `NSPanel`; SwiftUI's `dismiss` can be unreliable here, so

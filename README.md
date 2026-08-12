@@ -104,7 +104,7 @@ Sources/OmnivueStatusBar/       SwiftUI executable (MenuBarExtra, .window style)
 scripts/
   fetch-omnivue-bin.sh          Three-tier binary resolution
   build-app.sh                  Release build + .app assembly + ad-hoc codesign
-  make-icon.swift               One-off AppIcon.png generator
+  make-icon.swift               One-off AppIcon.png/.icns generator from app_icon.svg
 ```
 
 The app talks only to the omnivue HTTP API — it never reads the omnivue

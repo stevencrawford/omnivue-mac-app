@@ -18,7 +18,7 @@ final class AppState: ObservableObject {
         case checking
         case updateAvailable(latest: String, current: String)
         case upToDate(current: String)
-        case upgrading
+        case upgrading(latest: String)
         case upgraded(to: String)
         case failed(String)
     }
@@ -244,11 +244,12 @@ final class AppState: ObservableObject {
     // MARK: - Updates
 
     /// Runs `omnivue upgrade --check` against the embedded binary. Transient
-    /// results (up to date, failure) revert to `.idle` after a moment.
+    /// results (up to date, failure) revert to `.idle` after a moment. Always
+    /// actionable: a re-check overwrites any pinned `.updateAvailable` state.
     func checkForUpdates() {
         switch updateState {
-        case .idle, .failed: break
-        case .checking, .updateAvailable, .upToDate, .upgrading, .upgraded: return
+        case .checking, .upgrading: return
+        case .idle, .failed, .updateAvailable, .upToDate, .upgraded: break
         }
         updateState = .checking
         Task { [weak self] in
@@ -273,8 +274,8 @@ final class AppState: ObservableObject {
     /// Runs `omnivue upgrade`, replacing the embedded binary in place. On
     /// success a running server is restarted so the new binary takes effect.
     func upgradeToLatest() {
-        guard case .updateAvailable = updateState else { return }
-        updateState = .upgrading
+        guard case .updateAvailable(let latest, _) = updateState else { return }
+        updateState = .upgrading(latest: latest)
         Task { [weak self] in
             guard let self, let client = self.upgradeClient else {
                 self?.updateState = .failed("omnivue binary not found")

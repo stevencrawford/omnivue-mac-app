@@ -244,11 +244,12 @@ final class AppState: ObservableObject {
     // MARK: - Updates
 
     /// Runs `omnivue upgrade --check` against the embedded binary. Transient
-    /// results (up to date, failure) revert to `.idle` after a moment.
+    /// results (up to date, failure) revert to `.idle` after a moment. Always
+    /// actionable: a re-check overwrites any pinned `.updateAvailable` state.
     func checkForUpdates() {
         switch updateState {
-        case .idle, .failed: break
-        case .checking, .updateAvailable, .upToDate, .upgrading, .upgraded: return
+        case .checking, .upgrading: return
+        case .idle, .failed, .updateAvailable, .upToDate, .upgraded: break
         }
         updateState = .checking
         Task { [weak self] in
